@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Engineering Exam Portal</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; box-sizing: border-box; }
+        .container { background: #1e293b; padding: 20px; border-radius: 12px; width: 100%; max-width: 600px; box-shadow: 0 10px 25px rgba(0,0,0,0.3); box-sizing: border-box; }
+        h2 { margin-top: 0; color: #38bdf8; font-size: 1.5rem; }
+        .setup-screen, .quiz-screen, .result-screen { display: none; }
+        .active { display: block; }
+        button { background: #38bdf8; color: #0f172a; border: none; padding: 12px 20px; font-weight: bold; border-radius: 6px; cursor: pointer; margin-top: 15px; width: 100%; font-size: 1rem; }
+        button:hover { background: #0ea5e9; }
+        input, select { width: 100%; padding: 12px; margin: 8px 0 16px 0; background: #0f172a; border: 1px solid #334155; color: white; border-radius: 6px; box-sizing: border-box; font-size: 1rem; }
+        .timer { font-size: 1.2rem; color: #f43f5e; font-weight: bold; margin-bottom: 20px; }
+        .option-btn { background: #334155; color: white; display: block; width: 100%; text-align: left; margin: 10px 0; padding: 14px; border-radius: 6px; border: none; cursor: pointer; transition: background 0.2s; font-size: 1rem; box-sizing: border-box; }
+        .option-btn:hover { background: #475569; }
+        .correct { background: #22c55e !important; color: white; }
+        .incorrect { background: #ef4444 !important; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- SETUP SCREEN -->
+    <div id="setupScreen" class="setup-screen active">
+        <h2>Custom Engineering Quiz</h2>
+        <label style="font-size:0.9rem;">Questions (Format: Question | OptionA | OptionB | OptionC | OptionD | CorrectOption)</label>
+        <textarea id="rawQuestions" rows="6" style="width:100%; background:#0f172a; color:white; border:1px solid #334155; border-radius:6px; padding:10px; font-size:0.9rem; box-sizing:border-box;">What is the Laplace transform of unit step function u(t)? | 1/s | 1/s^2 | s | 0 | 1/s
+What is the standard unit of electrical resistance? | Volt | Ampere | Ohm | Watt | Ohm
+Which circuit parameter opposes changes in current? | Resistor | Capacitor | Inductor | Transistor | Inductor</textarea>
+        
+        <label>Number of Items to Generate</label>
+        <input type="number" id="itemCount" value="3" min="1" max="10">
+
+        <label>Time Limit (Minutes)</label>
+        <input type="number" id="timeLimit" value="5" min="1" max="60">
+
+        <button onclick="startQuiz()">Start Exam</button>
+    </div>
+
+    <!-- QUIZ SCREEN -->
+    <div id="quizScreen" class="quiz-screen">
+        <div class="timer" id="timerDisplay">Time Left: 05:00</div>
+        <h3 id="questionText" style="font-size: 1.1rem; line-height: 1.4;">Question goes here</h3>
+        <div id="optionsContainer"></div>
+        <button id="nextBtn" style="display:none;" onclick="nextQuestion()">Next Question</button>
+    </div>
+
+    <!-- RESULT SCREEN -->
+    <div id="resultScreen" class="result-screen">
+        <h2>Exam Complete</h2>
+        <p id="scoreText" style="font-size: 1.2rem;"></p>
+        <button onclick="location.reload()">Restart / New Quiz</button>
+    </div>
+</div>
+
+<script>
+    let questions = [];
+    let currentQuestionIndex = 0;
+    let score = 0;
+    let timer;
+    let timeLeft = 0;
+
+    function startQuiz() {
+        const rawText = document.getElementById('rawQuestions').value.trim();
+        const lines = rawText.split('\n');
+        questions = [];
+
+        for (let line of lines) {
+            let parts = line.split('|').map(p => p.trim());
+            if (parts.length >= 6) {
+                questions.push({
+                    text: parts[0],
+                    options: [parts[1], parts[2], parts[3], parts[4]],
+                    correct: parts[5]
+                });
+            }
+        }
+
+        if (questions.length === 0) {
+            alert('Please check your question formatting.');
+            return;
+        }
+
+        let requestedCount = parseInt(document.getElementById('itemCount').value);
+        questions = questions.sort(() => 0.5 - Math.random()).slice(0, requestedCount);
+
+        timeLeft = parseInt(document.getElementById('timeLimit').value) * 60;
+        
+        document.getElementById('setupScreen').classList.remove('active');
+        document.getElementById('quizScreen').classList.add('active');
+
+        startTimer();
+        loadQuestion();
+    }
+
+    function startTimer() {
+        timer = setInterval(() => {
+            let minutes = Math.floor(timeLeft / 60);
+            let seconds = timeLeft % 60;
+            document.getElementById('timerDisplay').innerText = `Time Left: ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+            
+            if (timeLeft <= 0) {
+                clearInterval(timer);
+                showResults();
+            }
+            timeLeft--;
+        }, 1000);
+    }
+
+    function loadQuestion() {
+        if (currentQuestionIndex >= questions.length) {
+            clearInterval(timer);
+            showResults();
+            return;
+        }
+
+        let q = questions[currentQuestionIndex];
+        document.getElementById('questionText').innerText = `Q${currentQuestionIndex + 1}. ${q.text}`;
+        
+        let container = document.getElementById('optionsContainer');
+        container.innerHTML = '';
+        document.getElementById('nextBtn').style.display = 'none';
+
+        q.options.forEach(option => {
+            let btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.innerText = option;
+            btn.onclick = () => selectAnswer(btn, option, q.correct);
+            container.appendChild(btn);
+        });
+    }
+
+    function selectAnswer(button, selected, correct) {
+        let buttons = document.querySelectorAll('.option-btn');
+        buttons.forEach(b => b.disabled = true);
+
+        if (selected.trim().toLowerCase() === correct.trim().toLowerCase()) {
+            button.classList.add('correct');
+            score++;
+        } else {
+            button.classList.add('incorrect');
+            buttons.forEach(b => {
+                if (b.innerText.trim().toLowerCase() === correct.trim().toLowerCase()) {
+                    b.classList.add('correct');
+                }
+            });
+        }
+        document.getElementById('nextBtn').style.display = 'block';
+    }
+
+    function nextQuestion() {
+        currentQuestionIndex++;
+        loadQuestion();
+    }
+
+    function showResults() {
+        document.getElementById('quizScreen').classList.remove('active');
+        document.getElementById('resultScreen').classList.add('active');
+        document.getElementById('scoreText').innerText = `You scored ${score} out of ${questions.length}`;
+    }
+</script>
+
+</body>
+</html>
